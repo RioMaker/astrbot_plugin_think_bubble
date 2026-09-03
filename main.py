@@ -7,22 +7,32 @@ import re
 import time
 from pathlib import Path
 
-from astrbot.api import logger
+from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools, register
 from astrbot.core.star.filter.command import GreedyStr
 
 if __package__:
-    from .renderer import ContentTooLongError, ThinkBubbleRenderer
+    from .renderer import (
+        MAX_CONFIGURABLE_CONTENT_LENGTH,
+        MAX_CONTENT_LENGTH,
+        ContentTooLongError,
+        ThinkBubbleRenderer,
+    )
 else:  # pragma: no cover - direct script execution fallback
-    from renderer import ContentTooLongError, ThinkBubbleRenderer
+    from renderer import (
+        MAX_CONFIGURABLE_CONTENT_LENGTH,
+        MAX_CONTENT_LENGTH,
+        ContentTooLongError,
+        ThinkBubbleRenderer,
+    )
 
 
 PLUGIN_NAME = "astrbot_plugin_think_bubble"
 PLUGIN_DISPLAY_NAME = "think_bubble"
 PLUGIN_AUTHOR = "Rio"
-PLUGIN_DESC = "将 /think 或 /想法 后的文字自动排版到思考气泡图片中"
-PLUGIN_VERSION = "1.0.0"
+PLUGIN_DESC = "将 /think、/想法 或 /t 后的文字自动排版到思考气泡图片中"
+PLUGIN_VERSION = "1.1.0"
 OUTPUT_RETAIN_COUNT = 3
 
 
@@ -30,8 +40,9 @@ OUTPUT_RETAIN_COUNT = 3
 class ThinkBubblePlugin(Star):
     """Create a thought-bubble image from a message command."""
 
-    def __init__(self, context: Context):
+    def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
+        self.config = config
         self.plugin_dir = Path(__file__).resolve().parent
         try:
             self.data_dir = Path(StarTools.get_data_dir(PLUGIN_NAME))
@@ -42,14 +53,35 @@ class ThinkBubblePlugin(Star):
         self.renderer = ThinkBubbleRenderer(
             self.plugin_dir / "assets" / "think_bubble_template.png",
             self.plugin_dir / "assets" / "fonts" / "NotoSansCJKsc-Regular.otf",
+            max_content_length=self._configured_content_limit(
+                self.config.get("max_content_length", MAX_CONTENT_LENGTH)
+            ),
         )
 
-    @filter.command("think", alias={"想法"})
+    @staticmethod
+    def _configured_content_limit(value: object) -> int:
+        try:
+            limit = int(value)
+        except (TypeError, ValueError):
+            limit = MAX_CONTENT_LENGTH
+        if not 1 <= limit <= MAX_CONFIGURABLE_CONTENT_LENGTH:
+            logger.warning(
+                "think_bubble：max_content_length 超出 1–%d，已回退到默认值 %d",
+                MAX_CONFIGURABLE_CONTENT_LENGTH,
+                MAX_CONTENT_LENGTH,
+            )
+            return MAX_CONTENT_LENGTH
+        return limit
+
+    @filter.command("think", alias={"想法", "t"})
     async def think(self, event: AstrMessageEvent, content: GreedyStr = ""):
-        """把文字填入思考气泡；用法：/think 内容（别名：/想法 内容）。"""
+        """把文字填入思考气泡；支持 /think、/想法 和 /t。"""
         text = str(content or "").strip()
         if not text:
-            yield event.plain_result("请提供要写入气泡的内容。\n用法：/think 内容（兼容 /想法 内容）")
+            yield event.plain_result(
+                "请提供要写入气泡的内容。\n"
+                "用法：/think 内容（兼容 /想法 内容、/t 内容）"
+            )
             return
 
         sender_key = self._safe_sender_key(event.get_sender_id())

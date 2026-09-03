@@ -27,6 +27,9 @@ def _load_plugin_module(tmp_path: Path):
         def warning(self, *_args, **_kwargs):
             pass
 
+    class AstrBotConfig(dict):
+        pass
+
     class AstrMessageEvent:
         pass
 
@@ -56,6 +59,7 @@ def _load_plugin_module(tmp_path: Path):
         return lambda cls: cls
 
     api_module.logger = _Logger()
+    api_module.AstrBotConfig = AstrBotConfig
     event_module.AstrMessageEvent = AstrMessageEvent
     event_module.filter = types.SimpleNamespace(command=command)
     star_module.Context = Context
@@ -114,21 +118,41 @@ def test_command_and_alias_are_registered(tmp_path: Path):
     module = _load_plugin_module(tmp_path)
     command = module.ThinkBubblePlugin.think._test_command
     assert command["name"] == "think"
-    assert command["alias"] == {"想法"}
+    assert command["alias"] == {"想法", "t"}
 
 
 def test_blank_content_returns_usage(tmp_path: Path):
     module = _load_plugin_module(tmp_path)
-    plugin = module.ThinkBubblePlugin(object())
+    plugin = module.ThinkBubblePlugin(object(), {})
     results = asyncio.run(_collect(plugin.think(_Event(), "")))
-    assert results == [{"text": "请提供要写入气泡的内容。\n用法：/think 内容（兼容 /想法 内容）"}]
+    assert results == [
+        {
+            "text": (
+                "请提供要写入气泡的内容。\n"
+                "用法：/think 内容（兼容 /想法 内容、/t 内容）"
+            )
+        }
+    ]
 
 
 def test_command_renders_image(tmp_path: Path):
     module = _load_plugin_module(tmp_path)
-    plugin = module.ThinkBubblePlugin(object())
+    plugin = module.ThinkBubblePlugin(object(), {})
     results = asyncio.run(_collect(plugin.think(_Event(), "今天也要好好打鼓！")))
     assert len(results) == 1
     output = Path(results[0]["image"])
     assert output.is_file()
     assert output.parent == tmp_path / "generated"
+
+
+def test_configured_content_limit_is_applied(tmp_path: Path):
+    module = _load_plugin_module(tmp_path)
+    plugin = module.ThinkBubblePlugin(object(), {"max_content_length": 5})
+    results = asyncio.run(_collect(plugin.think(_Event(), "超过五个字符了")))
+    assert results == [{"text": "内容过长，请控制在 5 个字符以内。"}]
+
+
+def test_invalid_content_limit_falls_back_to_default(tmp_path: Path):
+    module = _load_plugin_module(tmp_path)
+    plugin = module.ThinkBubblePlugin(object(), {"max_content_length": 0})
+    assert plugin.renderer.max_content_length == module.MAX_CONTENT_LENGTH

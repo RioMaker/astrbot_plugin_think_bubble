@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 MAX_CONTENT_LENGTH = 240
+MAX_CONFIGURABLE_CONTENT_LENGTH = 2000
 MAX_FONT_SIZE = 82
 MIN_FONT_SIZE = 24
 FONT_STEP = 2
@@ -45,9 +46,20 @@ class TextLayout:
 class ThinkBubbleRenderer:
     """Render measured, centered text without crossing the bubble boundary."""
 
-    def __init__(self, template_path: str | Path, font_path: str | Path):
+    def __init__(
+        self,
+        template_path: str | Path,
+        font_path: str | Path,
+        max_content_length: int = MAX_CONTENT_LENGTH,
+    ):
         self.template_path = Path(template_path)
         self.font_path = Path(font_path)
+        self.max_content_length = int(max_content_length)
+        if not 1 <= self.max_content_length <= MAX_CONFIGURABLE_CONTENT_LENGTH:
+            raise ValueError(
+                "max_content_length 必须在 "
+                f"1 到 {MAX_CONFIGURABLE_CONTENT_LENGTH} 之间"
+            )
         if not self.template_path.is_file():
             raise FileNotFoundError(f"缺少气泡模板：{self.template_path}")
         if not self.font_path.is_file():
@@ -63,14 +75,13 @@ class ThinkBubbleRenderer:
     def _font(self, size: int) -> ImageFont.FreeTypeFont:
         return ImageFont.truetype(str(self.font_path), size=size)
 
-    @staticmethod
-    def _normalize_content(content: object) -> str:
+    def _normalize_content(self, content: object) -> str:
         text = str(content or "").replace("\r\n", "\n").replace("\r", "\n").strip()
         if not text:
             raise ValueError("内容不能为空")
-        if len(text) > MAX_CONTENT_LENGTH:
+        if len(text) > self.max_content_length:
             raise ContentTooLongError(
-                f"内容过长，请控制在 {MAX_CONTENT_LENGTH} 个字符以内。"
+                f"内容过长，请控制在 {self.max_content_length} 个字符以内。"
             )
         return text
 

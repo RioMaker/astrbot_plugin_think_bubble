@@ -83,3 +83,14 @@ def test_rejects_blank_and_over_limit(renderer: ThinkBubbleRenderer):
         renderer.calculate_layout("  ")
     with pytest.raises(ContentTooLongError, match=str(MAX_CONTENT_LENGTH)):
         renderer.calculate_layout("想" * (MAX_CONTENT_LENGTH + 1))
+
+
+def test_custom_content_limit_is_used():
+    renderer = ThinkBubbleRenderer(
+        PLUGIN_DIR / "assets" / "think_bubble_template.png",
+        PLUGIN_DIR / "assets" / "fonts" / "NotoSansCJKsc-Regular.otf",
+        max_content_length=10,
+    )
+    renderer.calculate_layout("刚好十个字符以内")
+    with pytest.raises(ContentTooLongError, match="10"):
+        renderer.calculate_layout("这段内容肯定超过十个字符")
