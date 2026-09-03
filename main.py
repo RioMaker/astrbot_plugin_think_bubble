@@ -31,8 +31,8 @@ else:  # pragma: no cover - direct script execution fallback
 PLUGIN_NAME = "astrbot_plugin_think_bubble"
 PLUGIN_DISPLAY_NAME = "think_bubble"
 PLUGIN_AUTHOR = "Rio"
-PLUGIN_DESC = "将 /think、/想法 或 /t 后的文字自动排版到思考气泡图片中"
-PLUGIN_VERSION = "1.1.0"
+PLUGIN_DESC = "将指令文字自动排版到普通或可可子思考气泡图片中"
+PLUGIN_VERSION = "1.2.0"
 OUTPUT_RETAIN_COUNT = 3
 
 
@@ -50,12 +50,18 @@ class ThinkBubblePlugin(Star):
             self.data_dir = self.plugin_dir / "data"
         self.output_dir = self.data_dir / "generated"
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        content_limit = self._configured_content_limit(
+            self.config.get("max_content_length", MAX_CONTENT_LENGTH)
+        )
         self.renderer = ThinkBubbleRenderer(
             self.plugin_dir / "assets" / "think_bubble_template.png",
             self.plugin_dir / "assets" / "fonts" / "NotoSansCJKsc-Regular.otf",
-            max_content_length=self._configured_content_limit(
-                self.config.get("max_content_length", MAX_CONTENT_LENGTH)
-            ),
+            max_content_length=content_limit,
+        )
+        self.kkz_renderer = ThinkBubbleRenderer(
+            self.plugin_dir / "assets" / "kkz_think_bubble_template.jpg",
+            self.plugin_dir / "assets" / "fonts" / "NotoSansCJKsc-Regular.otf",
+            max_content_length=content_limit,
         )
 
     @staticmethod
@@ -76,19 +82,56 @@ class ThinkBubblePlugin(Star):
     @filter.command("think", alias={"想法", "t"})
     async def think(self, event: AstrMessageEvent, content: GreedyStr = ""):
         """把文字填入思考气泡；支持 /think、/想法 和 /t。"""
+        async for result in self._render_bubble(
+            event,
+            content,
+            renderer=self.renderer,
+            prefix="think",
+            usage="/think 内容（兼容 /想法 内容、/t 内容）",
+        ):
+            yield result
+
+    @filter.command(
+        "可可子思考",
+        alias={"可可子think", "可可子t", "kkzt", "kt"},
+    )
+    async def kkz_think(self, event: AstrMessageEvent, content: GreedyStr = ""):
+        """把文字填入可可子思考气泡；支持中文、混合和缩写指令。"""
+        async for result in self._render_bubble(
+            event,
+            content,
+            renderer=self.kkz_renderer,
+            prefix="kkz_think",
+            usage=(
+                "/可可子思考 内容（兼容 /可可子think、/可可子t、"
+                "/kkzt、/kt）"
+            ),
+        ):
+            yield result
+
+    async def _render_bubble(
+        self,
+        event: AstrMessageEvent,
+        content: object,
+        *,
+        renderer: ThinkBubbleRenderer,
+        prefix: str,
+        usage: str,
+    ):
         text = str(content or "").strip()
         if not text:
-            yield event.plain_result(
-                "请提供要写入气泡的内容。\n"
-                "用法：/think 内容（兼容 /想法 内容、/t 内容）"
-            )
+            yield event.plain_result(f"请提供要写入气泡的内容。\n用法：{usage}")
             return
-
         sender_key = self._safe_sender_key(event.get_sender_id())
-        output_path = self.output_dir / f"think_{sender_key}_{time.time_ns()}.png"
+        output_path = self.output_dir / f"{prefix}_{sender_key}_{time.time_ns()}.png"
         try:
-            await asyncio.to_thread(self.renderer.render, text, output_path)
-            await asyncio.to_thread(self._prune_outputs, sender_key, output_path)
+            await asyncio.to_thread(renderer.render, text, output_path)
+            await asyncio.to_thread(
+                self._prune_outputs,
+                sender_key,
+                output_path,
+                prefix,
+            )
         except ContentTooLongError as exc:
             yield event.plain_result(str(exc))
             return
@@ -104,8 +147,8 @@ class ThinkBubblePlugin(Star):
         value = re.sub(r"[^0-9A-Za-z_-]+", "_", str(sender_id or "unknown"))
         return value[:64] or "unknown"
 
-    def _prune_outputs(self, sender_key: str, keep_path: Path) -> None:
-        prefix = f"think_{sender_key}_"
+    def _prune_outputs(self, sender_key: str, keep_path: Path, image_prefix: str) -> None:
+        prefix = f"{image_prefix}_{sender_key}_"
         candidates = sorted(
             (
                 path

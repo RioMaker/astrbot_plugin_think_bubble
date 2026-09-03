@@ -1,8 +1,8 @@
 name: astrbot_plugin_think_bubble
 display_name: think_bubble
-short_desc: 将指定文字自动排版到思考气泡图片中。
-desc: 响应 /think、/想法 和 /t 指令，自动换行并调整字号，确保文字完整显示在气泡范围内。
-version: "1.1.0"
+short_desc: 将指定文字自动排版到普通或可可子思考气泡图片中。
+desc: 提供普通与可可子两套思考气泡模板，自动换行并调整字号，确保文字完整显示在气泡范围内。
+version: "1.2.0"
 author: Rio
 repo: "https://github.com/RioMaker/astrbot_plugin_think_bubble"
 astrbot_version: ">=4.24.0"

@@ -120,6 +120,10 @@ def test_command_and_alias_are_registered(tmp_path: Path):
     assert command["name"] == "think"
     assert command["alias"] == {"想法", "t"}
 
+    kkz_command = module.ThinkBubblePlugin.kkz_think._test_command
+    assert kkz_command["name"] == "可可子思考"
+    assert kkz_command["alias"] == {"可可子think", "可可子t", "kkzt", "kt"}
+
 
 def test_blank_content_returns_usage(tmp_path: Path):
     module = _load_plugin_module(tmp_path)
@@ -145,6 +149,26 @@ def test_command_renders_image(tmp_path: Path):
     assert output.parent == tmp_path / "generated"
 
 
+def test_kkz_command_uses_kkz_template(tmp_path: Path):
+    module = _load_plugin_module(tmp_path)
+    plugin = module.ThinkBubblePlugin(object(), {})
+    assert plugin.kkz_renderer.template_path.name == "kkz_think_bubble_template.jpg"
+    results = asyncio.run(_collect(plugin.kkz_think(_Event(), "可可子正在思考")))
+    assert len(results) == 1
+    output = Path(results[0]["image"])
+    assert output.is_file()
+    assert output.name.startswith("kkz_think_10001_")
+
+
+def test_blank_kkz_content_returns_all_aliases(tmp_path: Path):
+    module = _load_plugin_module(tmp_path)
+    plugin = module.ThinkBubblePlugin(object(), {})
+    results = asyncio.run(_collect(plugin.kkz_think(_Event(), "")))
+    message = results[0]["text"]
+    for command in ("/可可子思考", "/可可子think", "/可可子t", "/kkzt", "/kt"):
+        assert command in message
+
+
 def test_configured_content_limit_is_applied(tmp_path: Path):
     module = _load_plugin_module(tmp_path)
     plugin = module.ThinkBubblePlugin(object(), {"max_content_length": 5})
@@ -156,3 +180,4 @@ def test_invalid_content_limit_falls_back_to_default(tmp_path: Path):
     module = _load_plugin_module(tmp_path)
     plugin = module.ThinkBubblePlugin(object(), {"max_content_length": 0})
     assert plugin.renderer.max_content_length == module.MAX_CONTENT_LENGTH
+    assert plugin.kkz_renderer.max_content_length == module.MAX_CONTENT_LENGTH
