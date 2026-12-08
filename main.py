@@ -32,7 +32,7 @@ PLUGIN_NAME = "astrbot_plugin_think_bubble"
 PLUGIN_DISPLAY_NAME = "think_bubble"
 PLUGIN_AUTHOR = "Rio"
 PLUGIN_DESC = "将指令文字自动排版到普通或可可子思考气泡图片中"
-PLUGIN_VERSION = "1.2.0"
+PLUGIN_VERSION = "1.2.1"
 OUTPUT_RETAIN_COUNT = 3
 
 
